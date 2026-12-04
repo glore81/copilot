@@ -338,6 +338,7 @@ def reset_stock(conn: sqlite3.Connection) -> None:
         conn.execute("DELETE FROM order_items")
         conn.execute("DELETE FROM orders")
         conn.execute("DELETE FROM products")
+        conn.execute("DELETE FROM sqlite_sequence")
 
         import json as _json
         from pathlib import Path
