@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Склад · Резервы</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Склад <span>/ Резервирование</span></div>
+    <div class="tools"><span id="mode"></span><button id="reset-btn" class="ghost">Сбросить данные</button></div>
+  </header>
+  <main>
+    <div class="content">
+      <div id="error-box" role="alert" hidden></div>
+      <section><h2>Остатки</h2><div class="scroll"><table id="products-table"></table></div></section>
+      <section><h2>Заказы</h2><div id="orders-list"></div></section>
+      <section>
+        <div class="head"><h2>Журнал операций</h2><select id="history-sku" aria-label="Фильтр по товару"></select></div>
+        <div class="scroll"><table id="history-table"></table></div>
+      </section>
+      <section>
+        <div class="head"><h2>Два одновременных заказа</h2><button id="race-btn" class="ghost">Показать</button></div>
+        <p class="muted">Остаток 5 шт. Менеджер X запрашивает 4, менеджер Y — 3.</p>
+        <div class="lanes">
+          <div><h3>Без блокировки</h3><ol id="lane-naive"></ol></div>
+          <div><h3>С транзакцией</h3><ol id="lane-safe"></ol></div>
+        </div>
+        <p class="muted small">Схема работы. Реальная проверка выполняется на сервере из двух вкладок.</p>
+      </section>
+    </div>
+    <aside>
+      <section>
+        <h2>Новый заказ</h2>
+        <form id="order-form">
+          <select id="sku-select" aria-label="Товар"></select>
+          <input id="qty-input" type="number" min="1" step="1" value="1" aria-label="Количество">
+          <button id="add-item-btn" class="ghost">Добавить позицию</button>
+        </form>
+        <ul id="draft-list"></ul>
+        <div id="draft-total"></div>
+        <button id="confirm-btn">Зарезервировать</button>
+        <button id="retry-btn" class="ghost" hidden>Повторить запрос</button>
+        <label><input id="lost-response-toggle" type="checkbox"> Тест: потерять ответ сервера</label>
+      </section>
+    </aside>
+  </main>
+  <script src="mock.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
