@@ -2,40 +2,15 @@
 
 Система управления складом канцелярских товаров. Хакатон Co-Pilot Student League Final — кейс BusinessTech.
 
+## Команда
+
+- **Темкешев Алдияр Қанатұлы** — Backend
+- **Кенжебулатова Аружан Нурбековна** — Frontend
+
 ## Стек
 
 - **Backend:** Python 3.12, FastAPI, SQLite
 - **Frontend:** HTML, CSS, JavaScript (без фреймворков)
-
-## Структура проекта
-
-```
-copilot/
-├── backend/
-│   ├── main.py        # FastAPI маршруты (7 эндпоинтов)
-│   ├── service.py     # Бизнес-логика (заказы, выдача, отмена)
-│   ├── db.py          # Подключение к SQLite, схема БД
-│   └── seed.json      # Начальные данные склада
-├── frontend/
-│   ├── index.html     # Главная страница
-│   ├── style.css      # Стили
-│   ├── app.js         # Логика интерфейса
-│   └── api.js         # API-клиент
-└── README.md
-```
-
-## Запуск
-
-```bash
-# 1. Установить зависимости
-pip install fastapi uvicorn
-
-# 2. Запустить сервер
-uvicorn backend.main:app --reload
-
-# 3. Открыть в браузере
-http://127.0.0.1:8000
-```
 
 ## API
 
@@ -59,7 +34,31 @@ http://127.0.0.1:8000
 - **Статусы заказов** — RESERVED → PARTIALLY_ISSUED → ISSUED; или RESERVED/PARTIALLY_ISSUED → CANCELLED
 - **Разделение данных и логики** — seed.json можно заменить без изменения кода
 
-## Команда
+## Запуск
 
-- **Темкешев Алдияр Қанатұлы** — Backend
-- **Кенжебулатова Аружан Нурбековна** — Frontend
+```bash
+# 1. Установить зависимости
+pip install fastapi uvicorn
+
+# 2. Запустить сервер
+uvicorn backend.main:app --reload
+
+# 3. Открыть в браузере
+http://127.0.0.1:8000
+```
+
+## Структура проекта
+```
+copilot/
+├── backend/
+│   ├── main.py        # FastAPI маршруты (7 эндпоинтов)
+│   ├── service.py     # Бизнес-логика (заказы, выдача, отмена)
+│   ├── db.py          # Подключение к SQLite, схема БД
+│   └── seed.json      # Начальные данные склада
+├── frontend/
+│   ├── index.html     # Главная страница
+│   ├── style.css      # Стили
+│   ├── app.js         # Логика интерфейса
+│   └── api.js         # API-клиент
+└── README.md
+```
