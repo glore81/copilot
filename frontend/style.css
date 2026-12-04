@@ -83,3 +83,4 @@ ul{list-style:none;padding:0;margin:14px 0}li{padding:6px 0}
 tr.detail td{background:#fafafa;padding:14px 16px;white-space:normal}
 .holders p{margin:0 0 10px}.holder{display:grid;grid-template-columns:110px 160px 70px auto;align-items:center;gap:12px;padding:5px 0}
 .holder .meter{width:160px}.free-row{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;color:var(--muted)}
+.shelf2 .shelf{max-width:none;flex-wrap:nowrap}.legend-line .cell.held{font-size:8px}

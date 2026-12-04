@@ -30,8 +30,14 @@ function shelf(p) {
   if (!p.onHand) return '<span class="muted">Нет на складе</span>';
   const pct = 100 * p.reserved / p.onHand, holders = holdersOf(p.sku);
   const open = expanded.has(p.sku);
+  // До 10 штук — квадратик на каждую штуку (закрашен = в резерве, внутри номер заказа). Больше — полоса.
+  const picture = p.onHand <= 10
+    ? `<div class="shelf">${[...holders].sort((x, y) => x.id - y.id).flatMap(h => Array(h.qty).fill(h.id)).map(id =>
+        `<span class="cell held" title="В резерве у заказа №${id}">${id}</span>`).join("")}${
+        '<span class="cell free" title="Свободно"></span>'.repeat(Math.max(p.available, 0))}</div>`
+    : `<div class="meter" title="${p.reserved} из ${p.onHand} в резерве"><i style="width:${pct}%"></i></div>`;
   return `<div class="shelf2">
-      <div class="meter" title="${p.reserved} из ${p.onHand} в резерве"><i style="width:${pct}%"></i></div>
+      ${picture}
       <span>${p.reserved ? `<b>${p.reserved}</b> из ${p.onHand} в резерве` : "Нет резерва"}</span>
       ${holders.length ? `<button class="ghost small-btn" data-expand="${esc(p.sku)}" aria-expanded="${open}">
         ${open ? "Скрыть" : `Заказы (${holders.length})`} ${open ? "▴" : "▾"}</button>` : ""}
