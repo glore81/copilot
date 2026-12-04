@@ -1,33 +1,39 @@
 """
 A/B/C сравнительный тест трёх режимов обработки заказов.
 
-Режим A — проверка по физическому остатку (on_hand), без учёта резервов.
-         Оба менеджера видят on_hand и оба списывают — возможен оверселлинг.
-Режим B — проверка доступного остатка (on_hand - reserved), но чтение и запись
-         разделены паузой — оба видят одинаковый available и оба резервируют.
-Режим C — целостная транзакция BEGIN IMMEDIATE + идемпотентность (наш рабочий режим).
-         Атомарный многострочный заказ: всё или ничего.
+Режим A — резервирует товар, но проверяет только физический остаток (on_hand),
+         не учитывая уже зарезервированное. Ошибается даже без одновременных запросов.
+Режим B — проверяет доступный остаток (on_hand - reserved), но чтение и запись
+         разделены паузой — при одновременных запросах оба видят один остаток.
+Режим C — настоящий код системы из backend/service.py:
+         BEGIN IMMEDIATE + идемпотентность + атомарный заказ + CHECK в БД.
 
-Запуск: python tests/test_abc.py
+Запуск (из корня репозитория): python tests/test_abc.py
 Результаты: tests/abc_results.json
 """
 
 import json
 import sqlite3
+import sys
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from backend import db as real_db  # noqa: E402
+from backend import service  # noqa: E402
+
 # ── Конфигурация ──────────────────────────────────────────────────
 
-SEED = [
-    {"sku": "N1", "name": "Блокнот", "price": 1200, "onHand": 5},
-    {"sku": "P1", "name": "Набор ручек", "price": 800, "onHand": 3},
-    {"sku": "F1", "name": "Папка", "price": 600, "onHand": 2},
-]
+with open(ROOT / "backend" / "seed.json", encoding="utf-8") as _f:
+    SEED = json.load(_f)
 
-DB_PATH = Path(__file__).parent.parent / "test_abc.db"
+DB_PATH = ROOT / "test_abc.db"            # упрощённая база для режимов A и B
+REAL_DB_PATH = ROOT / "test_abc_real.db"  # настоящая схема для режима C
+real_db.DB_PATH = REAL_DB_PATH            # рабочую warehouse.db тест не трогает
 RESULTS_PATH = Path(__file__).parent / "abc_results.json"
 
 barrier = threading.Barrier(2, timeout=5)
@@ -121,13 +127,14 @@ def mode_a_order(items, request_id, log, schedule="barrier"):
 
         time.sleep(0.05)
 
+        # Резервируем, как положено, но проверка выше смотрела только on_hand
         cur = conn.execute(
-            "INSERT INTO orders (status, request_id, mode) VALUES ('ISSUED', ?, 'A')",
+            "INSERT INTO orders (status, request_id, mode) VALUES ('RESERVED', ?, 'A')",
             (request_id,),
         )
         oid = cur.lastrowid
         for it in items:
-            conn.execute("UPDATE products SET on_hand = on_hand - ? WHERE sku = ?", (it["qty"], it["sku"]))
+            conn.execute("UPDATE products SET reserved = reserved + ? WHERE sku = ?", (it["qty"], it["sku"]))
             conn.execute("INSERT INTO order_items (order_id, sku, qty) VALUES (?, ?, ?)", (oid, it["sku"], it["qty"]))
 
         conn.commit()
@@ -180,179 +187,82 @@ def mode_b_order(items, request_id, log, schedule="barrier"):
         conn.close()
 
 
-# ── Режим C: целостная транзакция (наш подход) ───────────────────
+# ── Режим C: настоящий код из backend/service.py ─────────────────
+# Вызываются те же функции, что работают на сайте: confirm_order,
+# issue_order, cancel_order (BEGIN IMMEDIATE + идемпотентность + CHECK в БД).
+# Для теста они работают с отдельной базой test_abc_real.db.
 
 
-def mode_c_order(items, request_id, log, schedule="barrier"):
-    conn = get_conn()
+def _real_conn():
+    return real_db.get_db()
+
+
+def _real_init():
+    for f in REAL_DB_PATH.parent.glob(REAL_DB_PATH.name + "*"):
+        f.unlink()
+    real_db.init_db()
+    real_db.seed_db()
+
+
+def _real_reset():
+    conn = _real_conn()
     try:
-        if schedule == "barrier":
-            barrier.wait()
-
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            existing = conn.execute(
-                "SELECT payload FROM operations WHERE request_id = ?", (request_id,)
-            ).fetchone()
-            payload = json.dumps(items, sort_keys=True)
-            if existing:
-                if existing["payload"] == payload:
-                    conn.rollback()
-                    log.append(f"C: IDEMPOTENT повтор req={request_id}, пропуск ✓")
-                else:
-                    conn.rollback()
-                    log.append(f"C: IDEMPOTENCY_CONFLICT req={request_id} ✗")
-                return
-
-            ok = True
-            for it in items:
-                row = conn.execute(
-                    "SELECT on_hand, reserved FROM products WHERE sku = ?", (it["sku"],)
-                ).fetchone()
-                available = row["on_hand"] - row["reserved"]
-                log.append(f"C: READ {it['sku']} available={available} (req={request_id})")
-                if available < it["qty"]:
-                    ok = False
-
-            if not ok:
-                conn.rollback()
-                log.append(f"C: REJECT нехватка — весь заказ отклонён (req={request_id}) ✗")
-                return
-
-            cur = conn.execute(
-                "INSERT INTO orders (status, request_id, mode) VALUES ('RESERVED', ?, 'C')",
-                (request_id,),
-            )
-            oid = cur.lastrowid
-            for it in items:
-                conn.execute("UPDATE products SET reserved = reserved + ? WHERE sku = ?", (it["qty"], it["sku"]))
-                conn.execute("INSERT INTO order_items (order_id, sku, qty) VALUES (?, ?, ?)", (oid, it["sku"], it["qty"]))
-
-            conn.execute("INSERT INTO operations (request_id, payload) VALUES (?, ?)", (request_id, payload))
-            conn.commit()
-            items_str = ", ".join(f"{it['sku']}×{it['qty']}" for it in items)
-            log.append(f"C: WRITE orderId={oid} [{items_str}] (req={request_id}) ✓")
-
-        except Exception:
-            conn.rollback()
-            raise
+        service.reset_stock(conn)
     finally:
         conn.close()
 
 
-# ── Режим C: выдача и отмена ─────────────────────────────────────
-
-
-def mode_c_issue(order_id, items, request_id, log, schedule="barrier"):
-    conn = get_conn()
+def mode_c_order(items, request_id, log, schedule="barrier"):
+    conn = _real_conn()
     try:
         if schedule == "barrier":
             barrier.wait()
-
-        conn.execute("BEGIN IMMEDIATE")
+        items_str = ", ".join(f"{it['sku']}×{it['qty']}" for it in items)
         try:
-            existing = conn.execute(
-                "SELECT payload FROM operations WHERE request_id = ?", (request_id,)
-            ).fetchone()
-            if existing:
-                conn.rollback()
-                log.append(f"C: IDEMPOTENT повтор issue req={request_id}, пропуск ✓")
-                return
+            res = service.confirm_order(conn, request_id, items)
+            log.append(f"C: CONFIRM orderId={res['order']['orderId']} [{items_str}] (req={request_id}) ✓")
+        except service.AppError as e:
+            log.append(f"C: REJECT {e.code} [{items_str}] (req={request_id}) ✗")
+    finally:
+        conn.close()
 
-            order = conn.execute("SELECT status FROM orders WHERE order_id = ?", (order_id,)).fetchone()
-            if order is None or order["status"] not in ("RESERVED", "PARTIALLY_ISSUED"):
-                conn.rollback()
-                log.append(f"C: REJECT статус не позволяет выдачу orderId={order_id} (req={request_id}) ✗")
-                return
 
-            # Нельзя выдать больше, чем осталось невыданным по строке заказа
-            for it in items:
-                oi = conn.execute(
-                    "SELECT qty, issued FROM order_items WHERE order_id = ? AND sku = ?",
-                    (order_id, it["sku"]),
-                ).fetchone()
-                if oi is None or it["qty"] > oi["qty"] - oi["issued"]:
-                    conn.rollback()
-                    log.append(f"C: REJECT выдача превышает остаток заказа (req={request_id}) ✗")
-                    return
-
-            for it in items:
-                conn.execute(
-                    "UPDATE products SET on_hand = on_hand - ?, reserved = reserved - ? WHERE sku = ?",
-                    (it["qty"], it["qty"], it["sku"]),
-                )
-                conn.execute(
-                    "UPDATE order_items SET issued = issued + ? WHERE order_id = ? AND sku = ?",
-                    (it["qty"], order_id, it["sku"]),
-                )
-            conn.execute("UPDATE orders SET status = 'PARTIALLY_ISSUED' WHERE order_id = ?", (order_id,))
-            conn.execute(
-                "INSERT INTO operations (request_id, payload) VALUES (?, ?)",
-                (request_id, json.dumps({"issue": order_id, "items": items}, sort_keys=True)),
-            )
-            conn.commit()
-            items_str = ", ".join(f"{it['sku']}×{it['qty']}" for it in items)
-            log.append(f"C: ISSUE orderId={order_id} [{items_str}] (req={request_id}) ✓")
-        except Exception:
-            conn.rollback()
-            raise
+def mode_c_issue(order_id, items, request_id, log, schedule="barrier"):
+    conn = _real_conn()
+    try:
+        if schedule == "barrier":
+            barrier.wait()
+        items_str = ", ".join(f"{it['sku']}×{it['qty']}" for it in items)
+        try:
+            res = service.issue_order(conn, order_id, request_id, items)
+            log.append(f"C: ISSUE orderId={order_id} [{items_str}] → {res['order']['status']} (req={request_id}) ✓")
+        except service.AppError as e:
+            log.append(f"C: REJECT {e.code} выдача orderId={order_id} (req={request_id}) ✗")
     finally:
         conn.close()
 
 
 def mode_c_cancel(order_id, request_id, log, schedule="barrier"):
-    conn = get_conn()
+    conn = _real_conn()
     try:
         if schedule == "barrier":
             barrier.wait()
-
-        conn.execute("BEGIN IMMEDIATE")
         try:
-            existing = conn.execute(
-                "SELECT payload FROM operations WHERE request_id = ?", (request_id,)
-            ).fetchone()
-            if existing:
-                conn.rollback()
-                log.append(f"C: IDEMPOTENT повтор cancel req={request_id}, пропуск ✓")
-                return
-
-            order = conn.execute("SELECT status FROM orders WHERE order_id = ?", (order_id,)).fetchone()
-            if order is None or order["status"] not in ("RESERVED", "PARTIALLY_ISSUED"):
-                conn.rollback()
-                log.append(f"C: REJECT отмена невозможна orderId={order_id} (req={request_id}) ✗")
-                return
-
-            # Снимаем с резерва только НЕВЫДАННЫЙ остаток (qty - issued)
-            oi_rows = conn.execute(
-                "SELECT sku, qty, issued FROM order_items WHERE order_id = ?", (order_id,)
-            ).fetchall()
-            for row in oi_rows:
-                remaining = row["qty"] - row["issued"]
-                if remaining > 0:
-                    conn.execute(
-                        "UPDATE products SET reserved = reserved - ? WHERE sku = ?",
-                        (remaining, row["sku"]),
-                    )
-
-            conn.execute("UPDATE orders SET status = 'CANCELLED' WHERE order_id = ?", (order_id,))
-            conn.execute(
-                "INSERT INTO operations (request_id, payload) VALUES (?, ?)",
-                (request_id, json.dumps({"cancel": order_id}, sort_keys=True)),
-            )
-            conn.commit()
-            log.append(f"C: CANCEL orderId={order_id} (req={request_id}) ✓")
-        except Exception:
-            conn.rollback()
-            raise
+            res = service.cancel_order(conn, order_id, request_id)
+            log.append(f"C: CANCEL orderId={order_id} → {res['order']['status']} (req={request_id}) ✓")
+        except service.AppError as e:
+            log.append(f"C: REJECT {e.code} отмена orderId={order_id} (req={request_id}) ✗")
     finally:
         conn.close()
+
 
 
 # ── Проверка состояния склада ────────────────────────────────────
 
 
-def get_stock():
-    conn = get_conn()
+def get_stock(mode_name):
+    conn = _real_conn() if mode_name == "C" else get_conn()
+    qty_col = "ordered" if mode_name == "C" else "qty"
     products = {}
     for row in conn.execute("SELECT sku, on_hand, reserved FROM products"):
         products[row["sku"]] = {
@@ -361,23 +271,28 @@ def get_stock():
             "available": row["on_hand"] - row["reserved"],
         }
     orders = []
-    for o in conn.execute("SELECT order_id, status, request_id, mode FROM orders ORDER BY order_id"):
-        items = conn.execute("SELECT sku, qty FROM order_items WHERE order_id = ?", (o["order_id"],)).fetchall()
+    for o in conn.execute("SELECT order_id, status FROM orders ORDER BY order_id"):
+        items = conn.execute(
+            f"SELECT sku, {qty_col} AS qty FROM order_items WHERE order_id = ?", (o["order_id"],)
+        ).fetchall()
         orders.append({
             "order_id": o["order_id"],
             "status": o["status"],
-            "request_id": o["request_id"],
-            "mode": o["mode"],
             "items": [{"sku": i["sku"], "qty": i["qty"]} for i in items],
         })
     conn.close()
     return products, orders
 
 
-def analyze(products, orders):
+def analyze(products, orders, scenario_id):
     max_deficit = 0
     duplicates = 0
     problems = []
+
+    # Сценарий 3: один и тот же requestId дважды — должен быть ровно один заказ
+    if scenario_id == "3" and len(orders) > 1:
+        duplicates = len(orders) - 1
+        problems.append(f"Повторное списание: создано {len(orders)} заказа вместо 1")
 
     for sku, p in products.items():
         if p["on_hand"] < 0:
@@ -390,14 +305,6 @@ def analyze(products, orders):
             problems.append(f"{sku}: reserved={p['reserved']} (отрицательный резерв)")
             max_deficit = max(max_deficit, abs(p["reserved"]))
 
-    seen_rids = {}
-    for o in orders:
-        rid = o["request_id"]
-        if rid in seen_rids:
-            duplicates += 1
-            problems.append(f"Повторное списание request_id={rid}")
-        seen_rids[rid] = True
-
     return problems, max_deficit, duplicates
 
 
@@ -409,7 +316,6 @@ ETALONS = {
         "description": "Конкурирующие заказы на один SKU (F1×2, всего 2 шт)",
         "valid_outcomes": [
             "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
-            "Один заказ принят (списан), второй отклонён. F1: on_hand=0",
         ],
     },
     "2": {
@@ -569,6 +475,7 @@ MODES = [
 
 def run_all():
     init_db()
+    _real_init()
     all_results = []
     mode_summary = {}
 
@@ -588,7 +495,10 @@ def run_all():
         for scenario_id, scenario_name, scenario_fn in SCENARIOS:
             for schedule_key, schedule_name in SCHEDULES:
                 total += 1
-                reset_db()
+                if mode_name == "C":
+                    _real_reset()
+                else:
+                    reset_db()
                 pause_b_read.clear()
                 pause_b_write.clear()
                 log = []
@@ -603,8 +513,8 @@ def run_all():
                     log.append(f"ОШИБКА: {e}")
 
                 elapsed_ms = (time.perf_counter() - start_time) * 1000
-                products, orders = get_stock()
-                problems, max_deficit, duplicates = analyze(products, orders)
+                products, orders = get_stock(mode_name)
+                problems, max_deficit, duplicates = analyze(products, orders, scenario_id)
                 total_duplicates += duplicates
                 if max_deficit > total_max_deficit:
                     total_max_deficit = max_deficit
@@ -699,8 +609,9 @@ def run_all():
 
     print(f"\n  Результаты сохранены: {RESULTS_PATH}")
 
-    if DB_PATH.exists():
-        DB_PATH.unlink()
+    # Удаляем тестовые базы (рабочая warehouse.db не затрагивается)
+    for f in list(ROOT.glob("test_abc.db*")) + list(ROOT.glob("test_abc_real.db*")):
+        f.unlink()
 
 
 if __name__ == "__main__":
