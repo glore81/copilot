@@ -1,0 +1,5 @@
+[
+  { "sku": "N1", "name": "Блокнот",     "price": 1200, "onHand": 5 },
+  { "sku": "P1", "name": "Набор ручек", "price": 800,  "onHand": 3 },
+  { "sku": "F1", "name": "Папка",       "price": 600,  "onHand": 2 }
+]
