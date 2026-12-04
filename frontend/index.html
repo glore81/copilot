@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Склад · Резервы</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Склад <span>/ Резервирование</span></div>
+    <nav id="tabs">
+      <button class="tab active" data-tab="stock">Склад</button>
+      <button class="tab" data-tab="orders">Заказы <span id="orders-count"></span></button>
+      <button class="tab" data-tab="history">Журнал</button>
+      <button class="tab" data-tab="race">Проверка гонки</button>
+    </nav>
+    <div class="tools"><span id="mode"></span><button id="reset-btn" class="ghost">Сбросить данные</button></div>
+  </header>
+  <main>
+    <div class="content">
+      <div id="error-box" role="alert" hidden></div>
+
+      <section class="panel" data-panel="stock">
+        <h2>Остатки</h2>
+        <div class="scroll"><table id="products-table"></table></div>
+        <p class="muted small">Доступно = на складе − в резерве. Изменившиеся строки подсвечиваются.</p>
+      </section>
+
+      <section class="panel" data-panel="orders" hidden>
+        <h2>Заказы</h2>
+        <div id="orders-list"></div>
+      </section>
+
+      <section class="panel" data-panel="history" hidden>
+        <div class="head"><h2>Журнал операций</h2><select id="history-sku" aria-label="Фильтр по товару"></select></div>
+        <div id="sku-summary" hidden></div>
+        <div class="scroll"><table id="history-table"></table></div>
+      </section>
+
+      <section class="panel" data-panel="race" hidden>
+        <div class="head"><h2>Два менеджера, один остаток</h2><button id="race-btn">Запустить проверку</button></div>
+        <p class="muted">Склад сбрасывается к исходному. Затем на сервер одновременно уходят два заказа:
+          X — 4 × N1 и 1 × P1, Y — 3 × N1 и 1 × F1. Блокнотов всего 5, поэтому принят может быть только один.</p>
+        <div id="race-result"></div>
+      </section>
+    </div>
+
+    <aside>
+      <section>
+        <h2>Новый заказ</h2>
+        <form id="order-form">
+          <select id="sku-select" aria-label="Товар"></select>
+          <input id="qty-input" type="number" min="1" step="1" value="1" aria-label="Количество">
+          <button id="add-item-btn" class="ghost">Добавить позицию</button>
+        </form>
+        <ul id="draft-list"></ul>
+        <div id="draft-total"></div>
+        <button id="confirm-btn">Зарезервировать</button>
+        <button id="retry-btn" class="ghost" hidden>Повторить запрос</button>
+        <label><input id="lost-response-toggle" type="checkbox"> Тест: потерять ответ сервера</label>
+      </section>
+    </aside>
+  </main>
+  <script src="mock.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
