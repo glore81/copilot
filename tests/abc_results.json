@@ -1,0 +1,2152 @@
+{
+  "timestamp": "2026-12-04T21:32:03.499947",
+  "seed": [
+    {
+      "sku": "N1",
+      "name": "Блокнот",
+      "price": 1200,
+      "onHand": 5
+    },
+    {
+      "sku": "P1",
+      "name": "Набор ручек",
+      "price": 800,
+      "onHand": 3
+    },
+    {
+      "sku": "F1",
+      "name": "Папка",
+      "price": 600,
+      "onHand": 2
+    }
+  ],
+  "etalons": {
+    "1": {
+      "description": "Конкурирующие заказы на один SKU (F1×2, всего 2 шт)",
+      "valid_outcomes": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ]
+    },
+    "2": {
+      "description": "Составной заказ N1×3 + F1×2 (F1 впритык)",
+      "valid_outcomes": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ]
+    },
+    "3": {
+      "description": "Повтор после потери ответа (один requestId дважды)",
+      "valid_outcomes": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ]
+    },
+    "4": {
+      "description": "Частичная выдача 1×N1 + отмена остатка заказа N1×3",
+      "valid_outcomes": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ]
+    }
+  },
+  "summary": {
+    "A": {
+      "description": "Физический остаток, без блокировки",
+      "correct": 5,
+      "total": 12,
+      "max_deficit": 2,
+      "duplicates": 3
+    },
+    "B": {
+      "description": "Доступный остаток, пауза между чтением и записью",
+      "correct": 5,
+      "total": 12,
+      "max_deficit": 2,
+      "duplicates": 3
+    },
+    "C": {
+      "description": "BEGIN IMMEDIATE + идемпотентность",
+      "correct": 12,
+      "total": 12,
+      "max_deficit": 0,
+      "duplicates": 0
+    }
+  },
+  "runs": [
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "A",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 0,
+          "reserved": 0,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s1-X",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "A: READ F1 on_hand=2 (req=A-s1-X)",
+        "A: WRITE orderId=1 [F1×2] (req=A-s1-X) ✓",
+        "A: READ F1 on_hand=0 (req=A-s1-Y)",
+        "A: REJECT нехватка (req=A-s1-Y) ✗"
+      ],
+      "time_ms": 58.8
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "A",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 0,
+          "reserved": 0,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s1-Y",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "A: READ F1 on_hand=2 (req=A-s1-Y)",
+        "A: WRITE orderId=1 [F1×2] (req=A-s1-Y) ✓",
+        "A: READ F1 on_hand=0 (req=A-s1-X)",
+        "A: REJECT нехватка (req=A-s1-X) ✗"
+      ],
+      "time_ms": 59.7
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "A",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": -2,
+          "reserved": 0,
+          "available": -2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s1-Y",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "ISSUED",
+          "request_id": "A-s1-X",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 2,
+      "duplicates": 0,
+      "problems": [
+        "F1: on_hand=-2 (отрицательный остаток)",
+        "F1: available=-2 (оверрезерв)"
+      ],
+      "log": [
+        "A: READ F1 on_hand=2 (req=A-s1-Y)",
+        "A: READ F1 on_hand=2 (req=A-s1-X)",
+        "A: WRITE orderId=1 [F1×2] (req=A-s1-Y) ✓",
+        "A: WRITE orderId=2 [F1×2] (req=A-s1-X) ✓"
+      ],
+      "time_ms": 71.7
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "A",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 0,
+          "reserved": 0,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s2-X",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s2-X)",
+        "A: READ F1 on_hand=2 (req=A-s2-X)",
+        "A: WRITE orderId=1 [N1×3, F1×2] (req=A-s2-X) ✓",
+        "A: READ N1 on_hand=2 (req=A-s2-Y)",
+        "A: READ F1 on_hand=0 (req=A-s2-Y)",
+        "A: REJECT нехватка (req=A-s2-Y) ✗"
+      ],
+      "time_ms": 59.4
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "A",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 0,
+          "reserved": 0,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s2-Y",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s2-Y)",
+        "A: READ F1 on_hand=2 (req=A-s2-Y)",
+        "A: WRITE orderId=1 [N1×3, F1×2] (req=A-s2-Y) ✓",
+        "A: READ N1 on_hand=2 (req=A-s2-X)",
+        "A: READ F1 on_hand=0 (req=A-s2-X)",
+        "A: REJECT нехватка (req=A-s2-X) ✗"
+      ],
+      "time_ms": 59.4
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "A",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": -1,
+          "reserved": 0,
+          "available": -1
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": -2,
+          "reserved": 0,
+          "available": -2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s2-Y",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "ISSUED",
+          "request_id": "A-s2-X",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 2,
+      "duplicates": 0,
+      "problems": [
+        "N1: on_hand=-1 (отрицательный остаток)",
+        "N1: available=-1 (оверрезерв)",
+        "F1: on_hand=-2 (отрицательный остаток)",
+        "F1: available=-2 (оверрезерв)"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s2-Y)",
+        "A: READ N1 on_hand=5 (req=A-s2-X)",
+        "A: READ F1 on_hand=2 (req=A-s2-Y)",
+        "A: READ F1 on_hand=2 (req=A-s2-X)",
+        "A: WRITE orderId=1 [N1×3, F1×2] (req=A-s2-Y) ✓",
+        "A: WRITE orderId=2 [N1×3, F1×2] (req=A-s2-X) ✓"
+      ],
+      "time_ms": 67.4
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "A",
+      "schedule": "X перед Y",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=A-s3-SAME"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s3-SAME)",
+        "A: WRITE orderId=1 [N1×1] (req=A-s3-SAME) ✓",
+        "A: READ N1 on_hand=4 (req=A-s3-SAME)",
+        "A: WRITE orderId=2 [N1×1] (req=A-s3-SAME) ✓"
+      ],
+      "time_ms": 113.8
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "A",
+      "schedule": "Y перед X",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=A-s3-SAME"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s3-SAME)",
+        "A: WRITE orderId=1 [N1×1] (req=A-s3-SAME) ✓",
+        "A: READ N1 on_hand=4 (req=A-s3-SAME)",
+        "A: WRITE orderId=2 [N1×1] (req=A-s3-SAME) ✓"
+      ],
+      "time_ms": 114.6
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "A",
+      "schedule": "Одновременно",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "ISSUED",
+          "request_id": "A-s3-SAME",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=A-s3-SAME"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s3-SAME)",
+        "A: READ N1 on_hand=5 (req=A-s3-SAME)",
+        "A: WRITE orderId=1 [N1×1] (req=A-s3-SAME) ✓",
+        "A: WRITE orderId=2 [N1×1] (req=A-s3-SAME) ✓"
+      ],
+      "time_ms": 69.4
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "A",
+      "schedule": "X перед Y",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 1,
+          "reserved": 0,
+          "available": 1
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "A-s4-reserve",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s4-reserve)",
+        "A: WRITE orderId=1 [N1×3] (req=A-s4-reserve) ✓",
+        "A: ISSUE 1×N1 (без транзакции) ✓",
+        "A: CANCEL остаток -1×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 87.9
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "A",
+      "schedule": "Y перед X",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 1,
+          "reserved": -1,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "A-s4-reserve",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 1,
+      "duplicates": 0,
+      "problems": [
+        "N1: reserved=-1 (отрицательный резерв)"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s4-reserve)",
+        "A: WRITE orderId=1 [N1×3] (req=A-s4-reserve) ✓",
+        "A: CANCEL остаток 0×N1 (без транзакции) ✓",
+        "A: ISSUE 1×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 88.6
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "A",
+      "schedule": "Одновременно",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 1,
+          "reserved": -1,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "A-s4-reserve",
+          "mode": "A",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 1,
+      "duplicates": 0,
+      "problems": [
+        "N1: reserved=-1 (отрицательный резерв)"
+      ],
+      "log": [
+        "A: READ N1 on_hand=5 (req=A-s4-reserve)",
+        "A: WRITE orderId=1 [N1×3] (req=A-s4-reserve) ✓",
+        "A: ISSUE 1×N1 (без транзакции) ✓",
+        "A: CANCEL остаток 0×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 84.1
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "B",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s1-X",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "B: READ F1 available=2 (req=B-s1-X)",
+        "B: WRITE orderId=1 [F1×2] (req=B-s1-X) ✓",
+        "B: READ F1 available=0 (req=B-s1-Y)",
+        "B: REJECT нехватка (req=B-s1-Y) ✗"
+      ],
+      "time_ms": 2029.0
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "B",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s1-Y",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "B: READ F1 available=2 (req=B-s1-Y)",
+        "B: WRITE orderId=1 [F1×2] (req=B-s1-Y) ✓",
+        "B: READ F1 available=0 (req=B-s1-X)",
+        "B: REJECT нехватка (req=B-s1-X) ✗"
+      ],
+      "time_ms": 2042.3
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "B",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 4,
+          "available": -2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s1-X",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "RESERVED",
+          "request_id": "B-s1-Y",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 2,
+      "duplicates": 0,
+      "problems": [
+        "F1: available=-2 (оверрезерв)"
+      ],
+      "log": [
+        "B: READ F1 available=2 (req=B-s1-Y)",
+        "B: READ F1 available=2 (req=B-s1-X)",
+        "B: WRITE orderId=1 [F1×2] (req=B-s1-X) ✓",
+        "B: WRITE orderId=2 [F1×2] (req=B-s1-Y) ✓"
+      ],
+      "time_ms": 190.8
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "B",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 3,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s2-X",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "B: READ N1 available=5 (req=B-s2-X)",
+        "B: READ F1 available=2 (req=B-s2-X)",
+        "B: WRITE orderId=1 [N1×3, F1×2] (req=B-s2-X) ✓",
+        "B: READ N1 available=2 (req=B-s2-Y)",
+        "B: READ F1 available=0 (req=B-s2-Y)",
+        "B: REJECT нехватка (req=B-s2-Y) ✗"
+      ],
+      "time_ms": 2033.6
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "B",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 3,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s2-Y",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "B: READ N1 available=5 (req=B-s2-Y)",
+        "B: READ F1 available=2 (req=B-s2-Y)",
+        "B: WRITE orderId=1 [N1×3, F1×2] (req=B-s2-Y) ✓",
+        "B: READ N1 available=2 (req=B-s2-X)",
+        "B: READ F1 available=0 (req=B-s2-X)",
+        "B: REJECT нехватка (req=B-s2-X) ✗"
+      ],
+      "time_ms": 2050.1
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "B",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 6,
+          "available": -1
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 4,
+          "available": -2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s2-X",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "RESERVED",
+          "request_id": "B-s2-Y",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 2,
+      "duplicates": 0,
+      "problems": [
+        "N1: available=-1 (оверрезерв)",
+        "F1: available=-2 (оверрезерв)"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s2-Y)",
+        "B: READ N1 available=5 (req=B-s2-X)",
+        "B: READ F1 available=2 (req=B-s2-Y)",
+        "B: READ F1 available=2 (req=B-s2-X)",
+        "B: WRITE orderId=1 [N1×3, F1×2] (req=B-s2-X) ✓",
+        "B: WRITE orderId=2 [N1×3, F1×2] (req=B-s2-Y) ✓"
+      ],
+      "time_ms": 193.4
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "B",
+      "schedule": "X перед Y",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 2,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=B-s3-SAME"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s3-SAME)",
+        "B: WRITE orderId=1 [N1×1] (req=B-s3-SAME) ✓",
+        "B: READ N1 available=4 (req=B-s3-SAME)",
+        "B: WRITE orderId=2 [N1×1] (req=B-s3-SAME) ✓"
+      ],
+      "time_ms": 4094.5
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "B",
+      "schedule": "Y перед X",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 2,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=B-s3-SAME"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s3-SAME)",
+        "B: WRITE orderId=1 [N1×1] (req=B-s3-SAME) ✓",
+        "B: READ N1 available=4 (req=B-s3-SAME)",
+        "B: WRITE orderId=2 [N1×1] (req=B-s3-SAME) ✓"
+      ],
+      "time_ms": 4076.4
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "B",
+      "schedule": "Одновременно",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 2,
+          "available": 3
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        },
+        {
+          "order_id": 2,
+          "status": "RESERVED",
+          "request_id": "B-s3-SAME",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 0,
+      "duplicates": 1,
+      "problems": [
+        "Повторное списание request_id=B-s3-SAME"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s3-SAME)",
+        "B: READ N1 available=5 (req=B-s3-SAME)",
+        "B: WRITE orderId=1 [N1×1] (req=B-s3-SAME) ✓",
+        "B: WRITE orderId=2 [N1×1] (req=B-s3-SAME) ✓"
+      ],
+      "time_ms": 196.1
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "B",
+      "schedule": "X перед Y",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 4,
+          "reserved": 0,
+          "available": 4
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "B-s4-reserve",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "B: READ N1 available=5 (req=B-s4-reserve)",
+        "B: WRITE orderId=1 [N1×3] (req=B-s4-reserve) ✓",
+        "B: ISSUE 1×N1 (без транзакции) ✓",
+        "B: CANCEL остаток 2×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 2059.0
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "B",
+      "schedule": "Y перед X",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 4,
+          "reserved": -1,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "B-s4-reserve",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 1,
+      "duplicates": 0,
+      "problems": [
+        "N1: reserved=-1 (отрицательный резерв)"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s4-reserve)",
+        "B: WRITE orderId=1 [N1×3] (req=B-s4-reserve) ✓",
+        "B: CANCEL остаток 3×N1 (без транзакции) ✓",
+        "B: ISSUE 1×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 2078.7
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "B",
+      "schedule": "Одновременно",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 4,
+          "reserved": -1,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "B-s4-reserve",
+          "mode": "B",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": false,
+      "max_deficit": 1,
+      "duplicates": 0,
+      "problems": [
+        "N1: reserved=-1 (отрицательный резерв)"
+      ],
+      "log": [
+        "B: READ N1 available=5 (req=B-s4-reserve)",
+        "B: WRITE orderId=1 [N1×3] (req=B-s4-reserve) ✓",
+        "B: ISSUE 1×N1 (без транзакции) ✓",
+        "B: CANCEL остаток 3×N1 (без транзакции) ✓"
+      ],
+      "time_ms": 2065.5
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "C",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s1-X",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ F1 available=2 (req=C-s1-X)",
+        "C: WRITE orderId=1 [F1×2] (req=C-s1-X) ✓",
+        "C: READ F1 available=0 (req=C-s1-Y)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s1-Y) ✗"
+      ],
+      "time_ms": 7.4
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "C",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s1-Y",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ F1 available=2 (req=C-s1-Y)",
+        "C: WRITE orderId=1 [F1×2] (req=C-s1-Y) ✓",
+        "C: READ F1 available=0 (req=C-s1-X)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s1-X) ✗"
+      ],
+      "time_ms": 7.3
+    },
+    {
+      "scenario": "1",
+      "scenario_name": "Конкурирующие заказы на один SKU",
+      "mode": "C",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один заказ принят, второй отклонён. F1: on_hand=2, reserved=2, available=0",
+        "Один заказ принят (списан), второй отклонён. F1: on_hand=0"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s1-X",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ F1 available=2 (req=C-s1-X)",
+        "C: WRITE orderId=1 [F1×2] (req=C-s1-X) ✓",
+        "C: READ F1 available=0 (req=C-s1-Y)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s1-Y) ✗"
+      ],
+      "time_ms": 13.6
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "C",
+      "schedule": "X перед Y",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 3,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s2-X",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s2-X)",
+        "C: READ F1 available=2 (req=C-s2-X)",
+        "C: WRITE orderId=1 [N1×3, F1×2] (req=C-s2-X) ✓",
+        "C: READ N1 available=2 (req=C-s2-Y)",
+        "C: READ F1 available=0 (req=C-s2-Y)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s2-Y) ✗"
+      ],
+      "time_ms": 7.6
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "C",
+      "schedule": "Y перед X",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 3,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s2-Y",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s2-Y)",
+        "C: READ F1 available=2 (req=C-s2-Y)",
+        "C: WRITE orderId=1 [N1×3, F1×2] (req=C-s2-Y) ✓",
+        "C: READ N1 available=2 (req=C-s2-X)",
+        "C: READ F1 available=0 (req=C-s2-X)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s2-X) ✗"
+      ],
+      "time_ms": 8.4
+    },
+    {
+      "scenario": "2",
+      "scenario_name": "Составной заказ с дефицитом последней строки",
+      "mode": "C",
+      "schedule": "Одновременно",
+      "expected": [
+        "Один составной заказ принят целиком, второй отклонён атомарно"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 3,
+          "available": 2
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 2,
+          "available": 0
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s2-Y",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "F1",
+              "qty": 2
+            },
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s2-Y)",
+        "C: READ F1 available=2 (req=C-s2-Y)",
+        "C: WRITE orderId=1 [N1×3, F1×2] (req=C-s2-Y) ✓",
+        "C: READ N1 available=2 (req=C-s2-X)",
+        "C: READ F1 available=0 (req=C-s2-X)",
+        "C: REJECT нехватка — весь заказ отклонён (req=C-s2-X) ✗"
+      ],
+      "time_ms": 8.1
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "C",
+      "schedule": "X перед Y",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 1,
+          "available": 4
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s3-SAME",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s3-SAME)",
+        "C: WRITE orderId=1 [N1×1] (req=C-s3-SAME) ✓",
+        "C: IDEMPOTENT повтор req=C-s3-SAME, пропуск ✓"
+      ],
+      "time_ms": 6.9
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "C",
+      "schedule": "Y перед X",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 1,
+          "available": 4
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s3-SAME",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s3-SAME)",
+        "C: WRITE orderId=1 [N1×1] (req=C-s3-SAME) ✓",
+        "C: IDEMPOTENT повтор req=C-s3-SAME, пропуск ✓"
+      ],
+      "time_ms": 7.9
+    },
+    {
+      "scenario": "3",
+      "scenario_name": "Повтор после потери ответа",
+      "mode": "C",
+      "schedule": "Одновременно",
+      "expected": [
+        "Первый запрос создаёт заказ, повтор возвращает тот же результат без повторного списания"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 1,
+          "available": 4
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "RESERVED",
+          "request_id": "C-s3-SAME",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 1
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s3-SAME)",
+        "C: WRITE orderId=1 [N1×1] (req=C-s3-SAME) ✓",
+        "C: IDEMPOTENT повтор req=C-s3-SAME, пропуск ✓"
+      ],
+      "time_ms": 10.7
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "C",
+      "schedule": "X перед Y",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 4,
+          "reserved": 0,
+          "available": 4
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "C-s4-reserve",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s4-reserve)",
+        "C: WRITE orderId=1 [N1×3] (req=C-s4-reserve) ✓",
+        "C: ISSUE orderId=1 [N1×1] (req=C-s4-issue) ✓",
+        "C: CANCEL orderId=1 (req=C-s4-cancel) ✓"
+      ],
+      "time_ms": 18.2
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "C",
+      "schedule": "Y перед X",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "C-s4-reserve",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s4-reserve)",
+        "C: WRITE orderId=1 [N1×3] (req=C-s4-reserve) ✓",
+        "C: CANCEL orderId=1 (req=C-s4-cancel) ✓",
+        "C: REJECT статус не позволяет выдачу orderId=1 (req=C-s4-issue) ✗"
+      ],
+      "time_ms": 13.3
+    },
+    {
+      "scenario": "4",
+      "scenario_name": "Частичная выдача + отмена остатка",
+      "mode": "C",
+      "schedule": "Одновременно",
+      "expected": [
+        "Выдача уменьшает on_hand и reserved, отмена снимает оставшийся резерв",
+        "N1: on_hand=4, reserved=0 (выдан 1, остаток 2 снят отменой)",
+        "N1: on_hand=5, reserved=0 (отмена прошла первой, выдача отклонена — заказ CANCELLED)"
+      ],
+      "actual_stock": {
+        "N1": {
+          "on_hand": 5,
+          "reserved": 0,
+          "available": 5
+        },
+        "P1": {
+          "on_hand": 3,
+          "reserved": 0,
+          "available": 3
+        },
+        "F1": {
+          "on_hand": 2,
+          "reserved": 0,
+          "available": 2
+        }
+      },
+      "actual_orders": [
+        {
+          "order_id": 1,
+          "status": "CANCELLED",
+          "request_id": "C-s4-reserve",
+          "mode": "C",
+          "items": [
+            {
+              "sku": "N1",
+              "qty": 3
+            }
+          ]
+        }
+      ],
+      "correct": true,
+      "max_deficit": 0,
+      "duplicates": 0,
+      "problems": [],
+      "log": [
+        "C: READ N1 available=5 (req=C-s4-reserve)",
+        "C: WRITE orderId=1 [N1×3] (req=C-s4-reserve) ✓",
+        "C: CANCEL orderId=1 (req=C-s4-cancel) ✓",
+        "C: REJECT статус не позволяет выдачу orderId=1 (req=C-s4-issue) ✗"
+      ],
+      "time_ms": 25.9
+    }
+  ]
+}

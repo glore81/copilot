@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from backend.db import get_db, init_db, seed_db
 from backend.service import (
     AppError,
+    _build_order,
     cancel_order,
     confirm_order,
     get_history,
@@ -138,6 +139,20 @@ def api_get_orders() -> dict[str, Any]:
         ms = (time.perf_counter() - start) * 1000
         logger.info("  ✓ %d заказов (%.1f мс)", len(result["orders"]), ms)
         return result
+    finally:
+        conn.close()
+
+
+@app.get("/api/orders/{order_id}")
+def api_get_order(order_id: int) -> dict[str, Any]:
+    logger.info("GET  /api/orders/%d", order_id)
+    start = time.perf_counter()
+    conn = get_db()
+    try:
+        order = _build_order(conn, order_id)
+        ms = (time.perf_counter() - start) * 1000
+        logger.info("  ✓ orderId=%d  status=%s (%.1f мс)", order["orderId"], order["status"], ms)
+        return {"order": order}
     finally:
         conn.close()
 
