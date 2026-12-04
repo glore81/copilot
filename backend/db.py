@@ -72,6 +72,53 @@ def init_db() -> None:
         conn.close()
 
 
+def _validate_seed(items: list) -> None:
+    """Валидация seed.json — при ошибке сервер не запустится."""
+    if not isinstance(items, list) or len(items) == 0:
+        raise ValueError("seed.json должен содержать непустой массив товаров")
+
+    seen_skus: set[str] = set()
+    errors: list[str] = []
+
+    for i, item in enumerate(items):
+        prefix = f"seed.json[{i}]"
+
+        if not isinstance(item, dict):
+            errors.append(f"{prefix}: элемент должен быть объектом")
+            continue
+
+        # Проверка обязательных полей
+        for field in ("sku", "name", "price", "onHand"):
+            if field not in item:
+                errors.append(f"{prefix}: отсутствует поле '{field}'")
+
+        # Проверка типов и значений
+        sku = item.get("sku")
+        if sku is not None:
+            if not isinstance(sku, str) or sku.strip() == "":
+                errors.append(f"{prefix}: sku должен быть непустой строкой")
+            elif sku in seen_skus:
+                errors.append(f"{prefix}: дубликат sku '{sku}'")
+            else:
+                seen_skus.add(sku)
+
+        name = item.get("name")
+        if name is not None and (not isinstance(name, str) or name.strip() == ""):
+            errors.append(f"{prefix}: name должен быть непустой строкой")
+
+        price = item.get("price")
+        if price is not None and (not isinstance(price, int) or price <= 0):
+            errors.append(f"{prefix}: price должен быть целым числом > 0")
+
+        on_hand = item.get("onHand")
+        if on_hand is not None and (not isinstance(on_hand, int) or on_hand < 0):
+            errors.append(f"{prefix}: onHand должен быть целым числом >= 0")
+
+    if errors:
+        msg = "Ошибки валидации seed.json:\n  - " + "\n  - ".join(errors)
+        raise ValueError(msg)
+
+
 def seed_db() -> None:
     conn = get_db()
     try:
@@ -81,6 +128,8 @@ def seed_db() -> None:
 
         with open(SEED_PATH, encoding="utf-8") as f:
             items = json.load(f)
+
+        _validate_seed(items)
 
         for item in items:
             conn.execute(
