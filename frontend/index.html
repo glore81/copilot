@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Склад · Резервы</title>
+  <title>StockLock · Склад и резервы</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <div class="brand">Склад <span>/ Резервирование</span></div>
+    <div class="brand">StockLock <span>/ Склад и резервы</span></div>
     <nav id="tabs">
       <button class="tab active" data-tab="stock">Склад</button>
       <button class="tab" data-tab="orders">Заказы <span id="orders-count"></span></button>
@@ -52,7 +52,7 @@
       <section class="panel" data-panel="race" hidden>
         <div class="head"><h2>Два менеджера, один остаток</h2><button id="race-btn">Сбросить склад и проверить</button></div>
         <p class="muted"><b>Внимание: все текущие заказы удалятся.</b> Склад вернётся к исходному, затем на сервер одновременно уходят два заказа:
-          X — 4 × N1 и 1 × P1, Y — 3 × N1 и 1 × F1. Блокнотов всего 5, поэтому принят может быть только один.</p>
+          X — 4 × N1 и 1 × P1, Y — 3 × N1 и 1 × F1. <span id="race-stock-note"></span></p>
         <div id="race-result"></div>
         <div id="race-timeline"></div>
       </section>

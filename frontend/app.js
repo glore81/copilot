@@ -67,7 +67,7 @@ async function loadAll() {
     state.products = p.products;
     state.orders = newestFirst(o.orders, "orderId");
     state.history = newestFirst(h.history, "id");
-    renderProducts(); renderDraft(); renderOrders(); renderHistory();
+    renderProducts(); renderDraft(); renderOrders(); renderHistory(); renderRaceNote();
   } catch (e) { showError({ message: "Не удалось загрузить данные. Проверьте, что сервер запущен.", details: [] }); }
 }
 
@@ -206,6 +206,16 @@ function act(url, body) {
   send({ url, body: { requestId: crypto.randomUUID(), ...body } }, lose);
 }
 
+// ---------- подпись к проверке гонки: число берётся со склада, а не из текста ----------
+function renderRaceNote() {
+  const el = $("race-stock-note"), n1 = product("N1");
+  if (!el || !n1) return;
+  const need = 4 + 3;
+  el.textContent = n1.onHand >= need
+    ? `Блокнотов на складе ${n1.onHand}, на оба заказа нужно ${need}, поэтому пройти могут оба.`
+    : `Блокнотов на складе ${n1.onHand}, на оба заказа нужно ${need}, поэтому принят может быть только один.`;
+}
+
 // ---------- настоящая проверка гонки ----------
 async function runRace() {
   setLoading(true); $("error-box").hidden = true;
@@ -224,9 +234,14 @@ async function runRace() {
       <b>${res.ok ? `Принят: заказ №${res.r.order.orderId}` : esc(res.e.message || "Ошибка")}</b>
       ${!res.ok && res.e.details ? res.e.details.map(d => d.deficit ? `<p>${name(d.sku)}: не хватает ${d.deficit}</p>` : "").join("") : ""}</div>`;
     const n1 = product("N1"), accepted = [x, y].filter(r => r.ok).length;
-    const fine = accepted === 1 && n1.reserved <= n1.onHand;
+    // Успех — это не «ровно один заказ», а целый склад: резерв не превысил остаток.
+    // Сколько заказов пройдёт, зависит от данных в seed.json, и оба принятых — тоже верный исход.
+    const fine = n1.available >= 0 && n1.reserved <= n1.onHand;
+    const summary = accepted === 2 ? "Приняты оба заказа: блокнотов хватило на оба"
+      : accepted === 1 ? "Принят ровно один заказ"
+      : "Оба заказа отклонены: блокнотов не хватает";
     $("race-result").innerHTML = `<div class="race">${card("X", X, x)}${card("Y", Y, y)}</div>
-      <p class="verdict ${fine ? "ok" : "bad"}">${fine ? "Принят ровно один заказ" : "Ошибка: принято заказов — " + accepted}.
+      <p class="verdict ${fine ? "ok" : "bad"}">${fine ? summary : "Ошибка: склад ушёл в минус, принято заказов — " + accepted}.
       Блокнотов на складе ${n1.onHand}, в резерве ${n1.reserved}, доступно ${n1.available}.</p>
       ${DEMO ? '<p class="muted small">Демо-режим обрабатывает запросы по очереди. Для настоящей проверки запустите сервер.</p>' : ""}`;
     renderTimeline([["X", x], ["Y", y]]);
