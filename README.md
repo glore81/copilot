@@ -1,4 +1,4 @@
-# Warehouse Management System
+# StockLock
 
 Система управления складом канцелярских товаров: резервирование, частичная выдача, отмена заказов и история операций.
 Хакатон **Co-Pilot Student League Final** — кейс **BusinessTech**.
